@@ -21,7 +21,7 @@
 | `web/player.js` `player.css` `koe/` | 声の再生。黄色い文字、口の動くホリデーくんとヌマケン（絵は本人の手描き。描き足さない） |
 | `web/kiroku/kiroku.js` | 記録するページの動き |
 | `web/kiroku/base.js` | 端末への保存、窓、中継役との話 |
-| `web/kiroku/voice.js` | Geminiの文字起こし、文と声の時間合わせ、音の手当て（numaken-homepage の `kaku/kaku.js` から写した） |
+| `web/kiroku/voice.js` | Geminiの文字起こし（声と歌は録りおえると自動で頼む。待ち行列は kiroku.js の turn、その端末だけに置く）、文と声の時間合わせ、音の手当て（numaken-homepage の `kaku/kaku.js` から写した） |
 | `web/records.json` `web/media/` | 公開した記録。中継役が書くので、手で直さない |
 | `relay/Code.gs` | 中継役 |
 
