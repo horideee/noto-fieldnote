@@ -350,11 +350,14 @@ async function addressOf(lat, lng) { // 国土地理院。送るのは約10メ�
   if (!muni) { muni = {}; for (const x of (await (await fetch('https://maps.gsi.go.jp/js/muni.js')).text()).matchAll(/MUNI_ARRAY\["(\d+)"\]\s*=\s*'[^,']*,([^,']*),\d+,([^']*)'/g)) muni[x[1]] = x[2] + x[3].replace(/[\s　]/g, ''); await put('kv', 'muni', muni); }
   return (muni[String(+c.muniCd)] || '') + (c.lv01Nm && c.lv01Nm !== '－' ? c.lv01Nm : '');
 }
+const town = a => a.replace(/^.{2,3}?[都道府県]/, '');
+/* 店や施設の名前は、住所のあとにつける。選びなおしたら、名前だけ入れかわる */
+function withShop(r, name) { const a = town(r.address || ''), p = r.place.trim(); return !p || p === name || (a && p.startsWith(a)) ? [a, name].filter(Boolean).join('　') : p.includes(name) ? p : `${p}　${name}`; }
 async function setLoc(r, lat, lng, acc, force) {
   Object.assign(r, { lat, lng, acc, mapShare: inNoto(lat, lng) }); touch(r); if (cur === r) coords();
   try {
     const a = await addressOf(lat, lng); if (r.lat !== lat || !a) return;
-    r.address = a; const short = a.replace(/^.{2,3}?[都道府県]/, '');
+    r.address = a; const short = town(a);
     if (!r.place || r.auto === r.place || force) { r.place = r.auto = short; } touch(r);
     if (cur === r) { $('f-address').value = r.address; if (document.activeElement !== $('f-place')) $('f-place').value = r.place; $('loc').textContent = acc ? `誤差は約${Math.round(acc)}メートル` : ''; }
   } catch { if (cur === r) $('loc').textContent = '位置はとれました。住所は、電波のあるところで「現在地」を押すと入ります。'; }
@@ -373,7 +376,7 @@ $('b-near').onclick = async () => {
     const c = new AbortController(), tm = setTimeout(() => c.abort(), 20000), j = await (await fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q), { signal: c.signal })).json(); clearTimeout(tm);
     const seen = new Set(), ps = j.elements.map(x => ({ name: x.tags['name:ja'] || x.tags.name, d: Math.hypot(((x.lat ?? x.center.lat) - r.lat) * 111320, ((x.lon ?? x.center.lon) - r.lng) * 111320 * Math.cos(r.lat * Math.PI / 180)) })).sort((x, y) => x.d - y.d).filter(x => !seen.has(x.name) && seen.add(x.name)).slice(0, 14);
     if (cur !== r) return;
-    n.replaceChildren(...ps.map(x => btn(`${x.name}　${Math.round(x.d / 10) * 10}m`, () => { r.place = $('f-place').value = x.name; touch(r); n.replaceChildren(); })), ps.length ? el('small', '', '© OpenStreetMap contributors') : el('small', '', '地図にのっている施設が近くにありません。手で書いてください。'));
+    n.replaceChildren(...ps.map(x => btn(`${x.name}　${Math.round(x.d / 10) * 10}m`, () => { r.place = $('f-place').value = withShop(r, x.name); touch(r); n.replaceChildren(); })), ps.length ? el('small', '', '© OpenStreetMap contributors') : el('small', '', '地図にのっている施設が近くにありません。手で書いてください。'));
   } catch { if (cur === r) n.textContent = 'さがせませんでした。手で書いてください。'; }
   finally { $('b-near').disabled = false; }
 };
