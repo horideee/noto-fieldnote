@@ -1,0 +1,6 @@
+CREATE TABLE field_records (
+ id TEXT PRIMARY KEY NOT NULL,
+ created_at TEXT NOT NULL,
+ published INTEGER NOT NULL DEFAULT 0,
+ data TEXT NOT NULL
+);
