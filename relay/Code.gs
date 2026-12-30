@@ -146,7 +146,7 @@ function need_(r) { if (r.code < 200 || r.code > 299) throw new Error('GitHubに
 function open_(r) {
   return {
     id: r.id, date: r.date, time: r.time, tag: r.tag, title: r.title, body: r.body, place: r.place,
-    lat: r.mapShare ? Math.round(r.lat * 100) / 100 : null, lng: r.mapShare ? Math.round(r.lng * 100) / 100 : null,
+    lat: r.mapShare ? r.lat : null, lng: r.mapShare ? r.lng : null, // 本人の希望で、とれた位置をそのまま出す
     media: shared_(r).map(function (m) { return { kind: m.kind, src: src_(m), title: m.title, w: m.w, h: m.h, ps: m.ps }; })
   };
 }

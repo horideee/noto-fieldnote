@@ -388,7 +388,7 @@ $('b-pub').onclick = async () => {
     const box = (on, f, ...kids) => { const l = el('label', 'share'), c = el('input'); c.type = 'checkbox'; c.checked = on; c.onchange = () => f(c.checked); l.append(c, ...kids); return l; };
     let map = r.mapShare; const sh = new Map(r.media.map(m => [m, m.share])), body = [];
     const what = el('p', 'out'); what.textContent = [`${day(r.date)} ${r.time}`, r.place && '場所：' + r.place, r.title, r.body.trim().slice(0, 160) + (r.body.trim().length > 160 ? '…' : '')].filter(Boolean).join('\n'); body.push(what);
-    if (r.lat != null) body.push(box(map, v => { map = v; }, el('span', '', 'サイトの地図に印を出す（約1キロにぼかす）')));
+    if (r.lat != null) body.push(box(map, v => { map = v; }, el('span', '', 'サイトの地図に印を出す（正確な位置）')));
     for (const m of r.media) { const kids = []; if (IMG(m)) { if (!m.thumb) continue; const i = el('img'); i.src = m.thumb; i.alt = ''; kids.push(i); } kids.push(el('span', '', NAME[m.kind] + (m.title ? `「${m.title}」` : '') + (m.ps ? '（文字つき）' : ''))); body.push(box(m.share, v => sh.set(m, v), ...kids)); }
     if (r.media.some(IMG)) body.push(el('small', '', '顔、表札、ナンバー、名前が写っていないか見てください。'));
     body.push(el('small', '', '印のあるものだけがサイトに出ます。一度出すと、あとで消してもGitHubの履歴には残ります。'));

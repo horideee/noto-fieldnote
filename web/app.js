@@ -13,7 +13,7 @@
   function setup() {
     if (!window.L) { $('map').textContent = '地図を読み込めませんでした。'; return; }
     map = L.map('map', { scrollWheelZoom: false }).setView(...HOME); pins = L.layerGroup().addTo(map);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 16, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
   }
   function pin() {
     if (!map) return; pins.clearLayers(); markers.clear();
@@ -26,8 +26,8 @@
       const m = L.marker([rs[0].lat, rs[0].lng], { icon: i, title: label(rs[0]) }).addTo(pins).bindPopup(box, { maxHeight: 180 }); for (const r of rs) markers.set(r.id, m);
     }
   }
-  function focus(r) { const m = markers.get(r.id); if (!m) return; $('map-section').scrollIntoView({ block: 'center', behavior: 'smooth' }); map.setView(m.getLatLng(), 13); m.openPopup(); $('map-caption').textContent = `${label(r)}　約1キロにぼかした位置`; }
-  function whole() { if (!map) return; const p = [...markers.values()].map(m => m.getLatLng()); if (p.length) map.fitBounds(p, { padding: [40, 40], maxZoom: 13 }); else map.setView(...HOME); $('map-caption').textContent = '約1キロにぼかした位置'; }
+  function focus(r) { const m = markers.get(r.id); if (!m) return; $('map-section').scrollIntoView({ block: 'center', behavior: 'smooth' }); map.setView(m.getLatLng(), 17); m.openPopup(); $('map-caption').textContent = `${label(r)}`; }
+  function whole() { if (!map) return; const p = [...markers.values()].map(m => m.getLatLng()); if (p.length) map.fitBounds(p, { padding: [40, 40], maxZoom: 16 }); else map.setView(...HOME); $('map-caption').textContent = '記録した位置'; }
 
   function entry(r) {
     const a = el('article', 'entry'), m = el('div', 'entry-main'); a.id = 'r-' + r.id; a.append(el('div', 'time', r.time), m);
