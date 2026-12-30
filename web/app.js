@@ -1,19 +1,74 @@
 'use strict';
-const $=s=>document.querySelector(s);
-let records=[], map=null, markers=new Map(), filter='all', activePlayer=null;
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={text:'日記',photo:'写真',audio:'音声・文字',receipt:'レシート'};
-const fmt=s=>Number.isFinite(s)?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'0:00';
-function mapFocus(r){$('#map-caption').textContent=r.place+' ／ 概略位置';if(map){map.setView([r.lat,r.lng],14);markers.get(r.id)?.openPopup()}else{$('#fallback-map').src='https://www.openstreetmap.org/export/embed.html?bbox='+encodeURIComponent([r.lng-.045,r.lat-.028,r.lng+.045,r.lat+.028].join(','))+'&layer=mapnik&marker='+r.lat+'%2C'+r.lng}$('#map-section').scrollIntoView({block:'center',behavior:'smooth'})}
-function setupMap(){if(!window.L)return;try{const el=$('#map');el.innerHTML='';map=L.map(el,{scrollWheelZoom:false}).setView([37.25,136.95],9);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);records.forEach((r,i)=>{const icon=L.divIcon({className:'',html:'<div class="pin"><span>'+(i+1)+'</span></div>',iconSize:[27,27],iconAnchor:[14,27]});const m=L.marker([r.lat,r.lng],{icon}).addTo(map).bindPopup('<b>'+esc(r.place)+'</b><br>'+esc(r.title)+'<br><a href="#entry-'+esc(r.id)+'">記録を読む</a>');m.on('click',()=>{$('#map-caption').textContent=r.place+' ／ 概略位置'});markers.set(r.id,m)})}catch(e){map=null;$('#map').innerHTML='<iframe id="fallback-map" title="能登の地図" src="https://www.openstreetmap.org/export/embed.html?bbox=136.55%2C36.50%2C137.45%2C37.56&layer=mapnik"></iframe>'}}
-function playerHTML(r){const a=r.audio;return '<div class="audio-card" data-player="'+esc(r.id)+'"><div class="player"><div class="character" aria-hidden="true"><div class="face"><div class="hat"></div><i class="eye left"></i><i class="eye right"></i><div class="mouth"></div></div></div><div class="player-controls"><strong>'+esc(a.title)+'</strong><div class="playline"><button class="play" aria-label="再生" type="button">▶</button><input class="seek" type="range" min="0" max="'+(a.demo?a.segments.length-1:100)+'" value="0" step="'+(a.demo?1:0.1)+'" aria-label="再生位置"><span class="elapsed">'+(a.demo?'0 / '+a.segments.length:'0:00 / 0:00')+'</span></div><div class="speed">速さ '+[.8,1,1.25,1.5,2].map(n=>'<button type="button" data-rate="'+n+'" class="'+(n===1?'on':'')+'">'+n+'倍</button>').join('')+'</div></div></div><p class="audio-note">'+(a.demo?'表示見本：日記の一部を端末の合成音声で読み上げます。本人の録音ではありません。':'録音と文字起こし')+'</p><details class="transcript" open><summary>文字で読む</summary><p class="audio-note">文をタップすると、その箇所から再生します。</p><div class="transcript-lines">'+a.segments.map((s,i)=>'<button type="button" class="segment" data-index="'+i+'">'+(a.demo?'':'<span class="stamp">'+fmt(s.start)+'</span>')+esc(s.text)+'</button>').join('')+'</div></details><p class="audio-note status" aria-live="polite"></p></div>'}
-function wirePlayer(root,r){const a=r.audio, play=root.querySelector('.play'), seek=root.querySelector('.seek'), elapsed=root.querySelector('.elapsed'), char=root.querySelector('.character'), status=root.querySelector('.status'), segs=[...root.querySelectorAll('.segment')];let index=0,rate=1,playing=false,token=0;const audio=a.src?new Audio(a.src):null; if(audio){audio.preload='metadata';audio.addEventListener('loadedmetadata',()=>{seek.max=audio.duration;sync()});audio.addEventListener('timeupdate',sync);audio.addEventListener('ended',()=>state(false));audio.addEventListener('error',()=>{state(false);status.textContent='音声ファイルを読み込めません。'})}
-function highlight(i){index=i;segs.forEach((x,j)=>x.classList.toggle('active',j===i));if(playing)segs[i]?.scrollIntoView({block:'nearest'});if(a.demo){seek.value=i;elapsed.textContent=(i+1)+' / '+a.segments.length}}
-function state(v){playing=v;play.textContent=v?'Ⅱ':'▶';play.setAttribute('aria-label',v?'一時停止':'再生');char.classList.toggle('speaking',v)}
-function sync(){if(!audio)return;seek.value=audio.currentTime;elapsed.textContent=fmt(audio.currentTime)+' / '+fmt(audio.duration);let i=0;a.segments.forEach((s,j)=>{if(s.start<=audio.currentTime)i=j});highlight(i)}
-function stop(){token++;if(audio)audio.pause();else if('speechSynthesis'in window)window.speechSynthesis.cancel();state(false)}
-function begin(i){if(activePlayer&&activePlayer!==stop)activePlayer();activePlayer=stop;stop();status.textContent='';highlight(i);if(audio){audio.currentTime=a.segments[i].start||0;audio.playbackRate=rate;audio.play().then(()=>state(true)).catch(()=>{status.textContent='再生できません。';state(false)});return}if(!('speechSynthesis'in window)){status.textContent='この端末では合成音声を再生できません。';return}const my=++token;state(true);const next=j=>{if(my!==token)return;if(j>=a.segments.length){state(false);return}highlight(j);const u=new SpeechSynthesisUtterance(a.segments[j].text);u.lang='ja-JP';u.rate=rate;const voice=speechSynthesis.getVoices().find(v=>v.lang.startsWith('ja'));if(voice)u.voice=voice;u.onend=()=>next(j+1);u.onerror=e=>{if(my!==token)return;state(false);status.textContent='端末の合成音声を利用できません。'};speechSynthesis.speak(u)};next(i)}
-play.onclick=()=>playing?stop():begin(index);segs.forEach((s,i)=>s.onclick=()=>begin(i));seek.oninput=()=>{if(audio){audio.currentTime=Number(seek.value);sync()}else if(playing)begin(Number(seek.value));else highlight(Number(seek.value))};root.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{rate=+b.dataset.rate;root.querySelectorAll('[data-rate]').forEach(x=>x.classList.toggle('on',x===b));if(audio)audio.playbackRate=rate;else if(playing)begin(index)});}
-function render(){if(activePlayer){activePlayer();activePlayer=null}const day=$('#date-filter').value;const visible=records.filter(r=>(filter==='all'||r.type.includes(filter))&&(day==='all'||day===r.date));let html='',last='';for(const r of visible){if(r.date!==last){if(last)html+='</section>';html+='<section class="day" id="date-'+esc(r.date)+'"><h3>5月'+esc(r.day)+'<span>'+esc(r.area)+'</span></h3>';last=r.date}html+='<article class="entry" id="entry-'+esc(r.id)+'"><div class="time">'+esc(r.time)+'</div><div class="entry-main"><button class="place" type="button" data-map="'+esc(r.id)+'">⌖ '+esc(r.place)+'</button><span class="type">'+r.type.map(t=>labels[t]).join(' ・ ')+'</span><h4>'+esc(r.title)+'</h4><p>'+esc(r.body)+'</p>'+(r.photo?'<img src="'+esc(r.photo)+'" alt="'+esc(r.title)+'" style="width:100%">':r.photoNote?'<div class="media-note"><strong>写真</strong><span>'+esc(r.photoNote)+'</span></div>':'')+(r.items?'<div class="receipt-list">'+r.items.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':'')+(r.audio?playerHTML(r):'')+'</div></article>'}if(last)html+='</section>';$('#timeline').innerHTML=html||'<p class="empty">該当する記録はありません。</p>';document.querySelectorAll('[data-map]').forEach(b=>b.onclick=()=>mapFocus(records.find(r=>r.id===b.dataset.map)));document.querySelectorAll('[data-player]').forEach(root=>wirePlayer(root,records.find(r=>r.id===root.dataset.player)))}
-fetch('records.json').then(r=>{if(!r.ok)throw Error('data');return r.json()}).then(data=>{records=data;setupMap();render()}).catch(()=>{$('#timeline').textContent='記録を読み込めませんでした。'});
-$('#filters').addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(!b)return;filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b))});render()});$('#date-filter').onchange=render;$('#date-index').addEventListener('click',e=>{if(!e.target.closest('a'))return;filter='all';$('#date-filter').value='all';document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('selected',x.dataset.filter==='all'));render()});$('#reset-map').onclick=()=>{if(map&&records.length)map.fitBounds(records.map(r=>[r.lat,r.lng]),{padding:[20,20]});else if(map)map.setView([37.25,136.95],9);else $('#fallback-map').src='https://www.openstreetmap.org/export/embed.html?bbox=136.2%2C35.3%2C140.2%2C37.8&layer=mapnik';$('#map-caption').textContent='地名から表示した概略位置'};window.addEventListener('pagehide',()=>activePlayer?.());
+/* 読む画面。records.json には、公開を押した記録だけが入っている（relay/Code.gs の open_） */
+(() => {
+  const $ = id => document.getElementById(id), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const KINDS = [['all', 'すべて'], ['photo', '写真'], ['sound', '音声・文字'], ['text', '日記'], ['receipt', 'レシート']];
+  const NAME = { photo: '写真', receipt: 'レシート', koe: '音声・文字', uta: '歌', oto: '音' }, HOME = [[37.25, 136.95], 9];
+  let all = [], raw = '', kind = 'all', tag = '', date = 'all', newest = true, map = null, pins = null; const markers = new Map();
+  const day = d => { const [y, m, n] = d.split('-').map(Number); return `${m}月${n}日（${'日月火水木金土'[new Date(y, m - 1, n).getDay()]}）`; };
+  const has = (r, k) => k === 'all' || (k === 'text' ? !!r.body.trim() : r.media.some(m => k === 'sound' ? /^(koe|uta|oto)$/.test(m.kind) : m.kind === k));
+  const shown = () => all.filter(r => has(r, kind) && (!tag || r.tag === tag) && (date === 'all' || r.date === date));
+  const label = r => r.place || r.title || day(r.date);
+
+  function setup() {
+    if (!window.L) { $('map').textContent = '地図を読み込めませんでした。'; return; }
+    map = L.map('map', { scrollWheelZoom: false }).setView(...HOME); pins = L.layerGroup().addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 16, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+  }
+  function pin() {
+    if (!map) return; pins.clearLayers(); markers.clear();
+    // 番号は旅の順。おなじ場所は一つの印にまとめる
+    const spots = new Map(); for (const r of shown().sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1))) if (r.lat != null) { const k = r.lat + ',' + r.lng; spots.set(k, [...(spots.get(k) || []), r]); }
+    let n = 0;
+    for (const rs of spots.values()) {
+      const i = L.divIcon({ className: '', html: `<div class="pin"><span>${++n}</span></div>`, iconSize: [27, 27], iconAnchor: [14, 27], popupAnchor: [0, -24] }), box = el('div');
+      for (const r of rs) { const a = el('a', '', `${day(r.date)} ${r.time}　${label(r)}`); a.href = '#r-' + r.id; a.style.display = 'block'; box.append(a); }
+      const m = L.marker([rs[0].lat, rs[0].lng], { icon: i, title: label(rs[0]) }).addTo(pins).bindPopup(box, { maxHeight: 180 }); for (const r of rs) markers.set(r.id, m);
+    }
+  }
+  function focus(r) { const m = markers.get(r.id); if (!m) return; $('map-section').scrollIntoView({ block: 'center', behavior: 'smooth' }); map.setView(m.getLatLng(), 13); m.openPopup(); $('map-caption').textContent = `${label(r)}　約1キロにぼかした位置`; }
+  function whole() { if (!map) return; const p = [...markers.values()].map(m => m.getLatLng()); if (p.length) map.fitBounds(p, { padding: [40, 40], maxZoom: 13 }); else map.setView(...HOME); $('map-caption').textContent = '約1キロにぼかした位置'; }
+
+  function entry(r) {
+    const a = el('article', 'entry'), m = el('div', 'entry-main'); a.id = 'r-' + r.id; a.append(el('div', 'time', r.time), m);
+    if (r.place) { if (r.lat != null) { const b = el('button', 'place', '⌖ ' + r.place); b.type = 'button'; b.onclick = () => focus(r); m.append(b); } else m.append(el('span', 'place-t', r.place)); }
+    const kinds = [...new Set([...(r.body.trim() ? ['日記'] : []), ...r.media.map(x => NAME[x.kind])])]; m.append(el('span', 'type', kinds.join('・')));
+    if (r.title) m.append(el('h4', '', r.title));
+    if (r.body.trim()) m.append(el('p', 'body', r.body.trim()));
+    for (const x of r.media) {
+      if (!/^media\/[0-9a-f]{16}\.(jpg|mp3)$/.test(x.src)) continue;
+      if (x.kind === 'photo' || x.kind === 'receipt') { const f = el('figure', 'photo'), i = el('img'); i.loading = 'lazy'; i.src = x.src; i.alt = x.title || `${NAME[x.kind]}${r.place ? '　' + r.place : ''}`; if (x.w && x.h) { i.width = x.w; i.height = x.h; } f.append(i); m.append(f); }
+      else m.append(Koe.make({ src: x.src, title: x.title, kind: x.kind, ps: x.ps, open: false }));
+    }
+    return a;
+  }
+  function chips(box, items, now, set) { box.replaceChildren(...items.map(([v, t]) => { const b = el('button', v === now ? 'selected' : '', t); b.type = 'button'; b.setAttribute('aria-pressed', v === now); b.onclick = () => { set(v); render(); }; return b; })); }
+  function render() {
+    Koe.stop();
+    const tags = [...new Set(all.map(r => r.tag).filter(Boolean))], days = [...new Set(all.map(r => r.date))].sort().reverse();
+    $('filterbar').hidden = !all.length; $('order').hidden = all.length < 2; $('order').textContent = newest ? '古い順にする' : '新しい順にする';
+    chips($('tags'), tags.length > 1 ? [['', '全部'], ...tags.map(t => [t, t])] : [], tag, v => { tag = v; });
+    chips($('filters'), KINDS.filter(([k]) => k === 'all' || all.some(r => has(r, k))), kind, v => { kind = v; });
+    $('date-filter').replaceChildren(...[['all', 'すべての日'], ...days.map(d => [d, day(d)])].map(([v, t]) => { const o = el('option', '', t); o.value = v; o.selected = v === date; return o; }));
+    const rs = shown().sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1) * (newest ? -1 : 1)), out = []; let d = '', sec;
+    for (const r of rs) { if (r.date !== d) { d = r.date; sec = el('section', 'day'); sec.append(el('h3', '', day(d))); out.push(sec); } sec.append(entry(r)); }
+    $('timeline').replaceChildren(...(out.length ? out : [el('p', 'empty', all.length ? '該当する記録はありません。' : '記録はまだありません。')])); pin();
+  }
+  async function load(first) {
+    try {
+      const r = await fetch('records.json', { cache: 'no-cache' }); if (!r.ok) throw 0; const t = await r.text();
+      if (t === raw || (!first && Koe.busy())) return; raw = t; all = JSON.parse(t);
+      if (first) { render(); whole(); jump(); return; }
+      // 読んでいる途中で足されても、見ている場所を動かさない
+      const see = [...document.querySelectorAll('.entry')].find(e => e.getBoundingClientRect().bottom > 0), id = see && see.id, y = see && see.getBoundingClientRect().top, open = document.querySelector('.moji[open]');
+      if (open) { raw = ''; return; }
+      render(); const e = id && $(id); if (e && scrollY > 300) scrollBy({ top: e.getBoundingClientRect().top - y, behavior: 'instant' });
+    } catch { if (first) $('timeline').textContent = '記録を読み込めませんでした。'; }
+  }
+  function jump() { const e = /^#r-[0-9a-f]{16}$/.test(location.hash) && $(location.hash.slice(1)); if (e) e.scrollIntoView(); }
+  addEventListener('hashchange', () => { if (/^#r-/.test(location.hash) && !$(location.hash.slice(1))) { kind = 'all'; tag = ''; date = 'all'; render(); } jump(); });
+  $('date-filter').onchange = e => { date = e.target.value; render(); };
+  $('order').onclick = () => { newest = !newest; render(); };
+  $('reset-map').onclick = whole;
+  setup(); load(true); setInterval(() => { if (!document.hidden) load(); }, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+})();

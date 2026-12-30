@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: https://script.google.com https://script.googleusercontent.com https://generativelanguage.googleapis.com https://mreversegeocoder.gsi.go.jp https://maps.gsi.go.jp https://overpass-api.de">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="能登ノート">
+<title>能登フィールドノートに記録する</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="../player.css">
+<link rel="stylesheet" href="kiroku.css">
+</head>
+<body>
+<header>
+  <button id="b-back" type="button" hidden>‹ 一覧</button>
+  <b id="name">能登フィールドノート</b>
+  <span id="state" role="status"></span>
+  <button id="b-halt" type="button">やめる</button>
+  <button id="b-menu" type="button">メニュー</button>
+  <button id="b-pub" type="button" class="main" hidden>公開</button>
+</header>
+<p id="note" role="alert" hidden></p>
+<main>
+  <section id="home"></section>
+  <section id="edit" hidden>
+    <span id="chip" class="chip"></span>
+    <input id="f-title" type="text" placeholder="題名（なくてもいい）" aria-label="題名" autocomplete="off">
+    <textarea id="f-body" aria-label="日記" placeholder="日記"></textarea>
+    <div id="media"></div>
+    <div class="box">
+      <label>場所<input id="f-place" type="text" autocomplete="off"></label>
+      <div class="row"><button id="b-loc" type="button">現在地</button><button id="b-near" type="button" hidden>近くの店や施設</button></div>
+      <small id="loc" role="status"></small>
+      <div id="near"></div>
+    </div>
+    <details class="box">
+      <summary>日時、地図、消す</summary>
+      <div class="two"><label>日付<input id="f-date" type="date"></label><label>時刻<input id="f-time" type="time"></label></div>
+      <label class="share"><input id="f-map" type="checkbox"><span>地図にのせる（約1キロにぼかす）</span></label>
+      <label>住所（公開しない）<input id="f-address" type="text" autocomplete="off"></label>
+      <label>緯度、経度（公開しない）<input id="latlng" type="text" inputmode="text" autocomplete="off"></label>
+      <button id="b-noloc" type="button" hidden>位置を消す</button>
+      <label>どの記録か<input id="f-tag" type="text" autocomplete="off" list="tags"></label>
+      <datalist id="tags"><option value="能登"><option value="歌の千羽鶴"></datalist>
+      <button id="b-del" type="button" class="danger">この記録を消す</button>
+    </details>
+  </section>
+</main>
+<footer id="tools">
+  <button id="b-write" type="button">書く</button>
+  <button id="b-photo" type="button">写真</button>
+  <button id="b-receipt" type="button">レシート</button>
+  <button id="b-koe" type="button" class="rec">● 録音</button>
+  <button id="b-uta" type="button" class="rec">♪ 歌</button>
+  <button id="b-sound" type="button">＋録った音</button>
+</footer>
+<footer id="recbar" hidden><span class="dot"></span><span id="clock">0:00</span><small>画面を消すと止まります</small><button id="b-stop" type="button" class="rec">■ 止める</button></footer>
+<input id="i-photo" type="file" accept="image/*" multiple hidden>
+<input id="i-receipt" type="file" accept="image/*" multiple hidden>
+<input id="i-sound" type="file" accept="audio/*,.m4a,.mp3,.wav,.aac,.caf,.qta" multiple hidden>
+<dialog id="dlg"><p id="dlg-msg"></p><div id="dlg-body"></div><div class="row"><button id="dlg-no" type="button">もどる</button><button id="dlg-yes" type="button" class="main">OK</button></div></dialog>
+<script src="lame.min.js"></script>
+<script src="../player.js"></script>
+<script src="base.js"></script>
+<script src="voice.js"></script>
+<script src="kiroku.js"></script>
+</body>
+</html>

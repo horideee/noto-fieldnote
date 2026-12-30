@@ -1,10 +1,17 @@
-name: Deploy public fieldnote viewer
+name: サイトを出す
 on:
+  push:
+    branches: [main]
+    paths: ['web/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
+# 続けて公開したときは、いちばん新しいものを出す
+concurrency:
+  group: pages
+  cancel-in-progress: false
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
