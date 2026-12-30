@@ -342,7 +342,6 @@ async function rescue() {
 }
 
 /* ---------- 場所 ---------- */
-const inNoto = (a, b) => a > 36.2 && a < 37.9 && b > 136 && b < 137.9;
 let muni = null;
 async function addressOf(lat, lng) { // 国土地理院。送るのは約10メートルにまるめた位置だけ
   const r = await (await fetch(`https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat=${lat.toFixed(4)}&lon=${lng.toFixed(4)}`)).json(), c = r.results; if (!c) return '';
@@ -354,7 +353,7 @@ const town = a => a.replace(/^.{2,3}?[都道府県]/, '');
 /* 店や施設の名前は、住所のあとにつける。選びなおしたら、名前だけ入れかわる */
 function withShop(r, name) { const a = town(r.address || ''), p = r.place.trim(); return !p || p === name || (a && p.startsWith(a)) ? [a, name].filter(Boolean).join('　') : p.includes(name) ? p : `${p}　${name}`; }
 async function setLoc(r, lat, lng, acc, force) {
-  Object.assign(r, { lat, lng, acc, mapShare: inNoto(lat, lng) }); touch(r); if (cur === r) coords();
+  Object.assign(r, { lat, lng, acc, mapShare: r.lat == null ? true : r.mapShare }); touch(r); if (cur === r) coords();
   try {
     const a = await addressOf(lat, lng); if (r.lat !== lat || !a) return;
     r.address = a; const short = town(a);
@@ -389,7 +388,7 @@ $('b-pub').onclick = async () => {
     const box = (on, f, ...kids) => { const l = el('label', 'share'), c = el('input'); c.type = 'checkbox'; c.checked = on; c.onchange = () => f(c.checked); l.append(c, ...kids); return l; };
     let map = r.mapShare; const sh = new Map(r.media.map(m => [m, m.share])), body = [];
     const what = el('p', 'out'); what.textContent = [`${day(r.date)} ${r.time}`, r.place && '場所：' + r.place, r.title, r.body.trim().slice(0, 160) + (r.body.trim().length > 160 ? '…' : '')].filter(Boolean).join('\n'); body.push(what);
-    if (r.lat != null) body.push(box(map, v => { map = v; }, el('span', '', '地図にのせる（約1キロにぼかす）')));
+    if (r.lat != null) body.push(box(map, v => { map = v; }, el('span', '', 'サイトの地図に印を出す（約1キロにぼかす）')));
     for (const m of r.media) { const kids = []; if (IMG(m)) { if (!m.thumb) continue; const i = el('img'); i.src = m.thumb; i.alt = ''; kids.push(i); } kids.push(el('span', '', NAME[m.kind] + (m.title ? `「${m.title}」` : '') + (m.ps ? '（文字つき）' : ''))); body.push(box(m.share, v => sh.set(m, v), ...kids)); }
     if (r.media.some(IMG)) body.push(el('small', '', '顔、表札、ナンバー、名前が写っていないか見てください。'));
     body.push(el('small', '', '印のあるものだけがサイトに出ます。一度出すと、あとで消してもGitHubの履歴には残ります。'));
