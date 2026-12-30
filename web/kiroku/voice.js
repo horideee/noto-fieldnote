@@ -73,9 +73,9 @@ function post(key, what, check, { say, slow, limit, show, models = MODELS }) {
     const later = (f, s) => { const t = setTimeout(() => { timers.delete(t); if (!over) f(); }, s * 1000); timers.add(t); };
     const clock = setInterval(() => state(`${say} ${Math.floor((Date.now() - t0) / 1000)}秒`), 500); state(say); document.body.classList.add('asking');
     const end = f => { if (over) return; over = true; clearInterval(clock); timers.forEach(clearTimeout); live.forEach(c => c.abort()); halt = null; state(''); document.body.classList.remove('asking'); f(); };
-    const fail = m => end(() => no(oops(m)));
+    const fail = (m, again) => end(() => no(Object.assign(oops(m), { again }))); // again：時間をおけば通るかもしれない
     halt = () => end(() => no(Object.assign(oops('やめました。'), { halted: true })));
-    const lost = () => fail(last === 'none' ? 'Geminiから文字が返ってきませんでした。もう一度ためしてください。' : last === 'spent' ? 'Geminiの無料で使える分を使いきったようです。時間をおいてためしてください。' : 'Geminiが混んでいて、返事がありませんでした。鍵は合っています。しばらくしてから、もう一度押してください。');
+    const lost = () => fail(last === 'none' ? 'Geminiから文字が返ってきませんでした。もう一度ためしてください。' : last === 'spent' ? 'Geminiの無料で使える分を使いきったようです。時間をおいてためしてください。' : 'Geminiが混んでいて、返事がありませんでした。鍵は合っています。しばらくしてから、もう一度押してください。', last !== 'none');
     later(lost, limit);
     const next = () => {
       if (skip.size === models.length) { if (!over) lost(); return; } // どれも、もう頼めない
@@ -92,7 +92,7 @@ function post(key, what, check, { say, slow, limit, show, models = MODELS }) {
       live.set(m, c); later(go, slow);
       let r, j; try { r = await fetch(GEM + m + (show ? ':streamGenerateContent?alt=sse' : ':generateContent'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body, signal: c.signal }); j = show && r.ok ? await flow(r, t => { if (over || (first && first !== m)) return; if (!first) { first = m; moved = true; live.forEach((x, k) => { if (k !== m) x.abort(); }); } show(t); }) : await r.json(); } catch { r = null; }
       live.delete(m); if (over || (first && first !== m)) return; // 先に話しはじめたほうだけを使う
-      if (!r) { if (!live.size) fail('Geminiにつながりませんでした。電波のあるところで、もう一度ためしてください。'); return; }
+      if (!r) { if (!live.size) fail('Geminiにつながりませんでした。電波のあるところで、もう一度ためしてください。', true); return; }
       if (r.ok) {
         const a = (j.candidates || [])[0], out = a && a.content && (a.content.parts || []).filter(x => !x.thought).map(x => x.text || '').join('');
         try { if (a.finishReason !== 'STOP') throw 0; check(out); end(() => ok(out)); return; } catch { last = 'none'; skip.add(m); if (first === m) { first = null; show(''); moved = false; } }
@@ -100,7 +100,7 @@ function post(key, what, check, { say, slow, limit, show, models = MODELS }) {
         if (r.status === 404 || r.status === 429) skip.add(m); // 使えない、使いきった
         last = r.status === 429 ? 'spent' : 'busy';
       } else if (r.status === 401 || r.status === 403 || /API_KEY|API key/.test(JSON.stringify(j.error || ''))) {
-        await store('kv', 'readwrite', o => o.delete('gemini')); fail('Geminiの鍵がちがうようです。もう一度押して、鍵を貼りなおしてください。'); return;
+        await store('kv', 'readwrite', o => o.delete('gemini')); fail('Geminiの鍵がちがうようです。もう一度押して、鍵を貼りなおしてください。', true); return;
       } else { fail(`Geminiがうまく動きませんでした（${r.status}）。`); return; }
       if (moved) { if (!live.size) next(); } else go();
     };

@@ -158,7 +158,7 @@ $('b-back').onclick = leave;
 async function media() {
   const r = cur, box = $('media'), out = [];
   for (const m of r.media) {
-    const w = el('div', 'att'), tools = el('div', 'att-b');
+    const w = el('div', 'att'), tools = el('div', 'att-b'); w.dataset.id = m.id;
     if (IMG(m)) {
       const i = el('img'); i.alt = NAME[m.kind]; if (m.thumb) i.src = m.thumb; w.append(i);
       get('blob', m.id + ':pub').then(b => { if (b && cur === r) i.src = url(b); });
@@ -166,7 +166,7 @@ async function media() {
       if (!m.pub && !m.thumb) w.append(el('small', '', 'この写真は読めない形です。原本だけしまいます。'));
     } else {
       const p = el('div', 'pl'); w.append(p); sound(r, m, p);
-      const t = el('input'); t.value = m.title; t.placeholder = '題名'; t.setAttribute('aria-label', '題名'); t.oninput = () => { m.title = t.value; touch(r); }; w.append(t);
+      const t = el('input'); t.value = m.title; t.placeholder = '題名'; t.setAttribute('aria-label', '題名'); t.oninput = () => { m.title = t.value; touch(r); }; w.append(t, el('small', 'wait', waiting(m)));
       tools.append(btn(m.ps ? '文字を直す' : '文字にする', () => moji(r, m)));
     }
     tools.append(btn('はずす', async () => { if (!await ask(`この${NAME[m.kind]}をはずしますか。${m.orig ? 'ドライブの原本は残ります。' : 'もどせません。'}`, { yes: 'はずす' })) return; r.media.splice(r.media.indexOf(m), 1); touch(r); if (cur === r) media(); }));
@@ -239,9 +239,10 @@ async function addSounds(r, files) {
     state('音をしまっています'); await put('blob', m.id + ':orig', { buf: await f.arrayBuffer(), type: m.type });
     r.media.push(m); state('');
     if (f.size > MAX_SEND) await ready(r, m).catch(e => say(e.message));
-    touch(r);
+    touch(r); wish(r, m);
   }
   if (cur === r) openRec(r.id);
+  turn('rec');
 }
 const secs = blob => new Promise(ok => { const u = URL.createObjectURL(blob), a = new Audio(), end = v => { URL.revokeObjectURL(u); ok(isFinite(v) ? v : 0); }; a.preload = 'metadata'; a.onloadedmetadata = () => end(a.duration); a.onerror = () => end(0); setTimeout(() => end(0), 8000); a.src = u; });
 /* 公開用の音。音量とこもりを整えてMP3にする。文字にするときも、これを使う */
@@ -260,7 +261,7 @@ async function ready(r, m) {
 
 /* ---------- 声を文字にする ---------- */
 async function moji(r, m) {
-  if (busy || rec) return; busy = true; Koe.stop();
+  if (busy || rec) return; if (turning) { note('いま文字にしているところです。終わってから押してください。'); return; } busy = true; Koe.stop();
   try {
     let old = m.ps || [], text = plain(old); const song = m.kind === 'uta';
     for (;;) {
@@ -287,6 +288,46 @@ async function moji(r, m) {
   } catch (e) { state(''); await say(e.message); }
   finally { busy = false; state(''); if (cur === r) openRec(r.id); }
 }
+/* 録った声と歌は、ひとりでに文字にする。待っている分はこの端末だけに覚えておき、電波がなければ、つながったときにやる */
+let line = [], turning = null, asked = false;
+const GAP = [60, 120, 300, 600];
+const keepLine = () => put('kv', 'moji', line.map(({ rid, mid }) => ({ rid, mid }))).catch(() => {});
+function wish(r, m) { if (m.kind === 'oto' || m.ps || line.some(q => q.mid === m.id)) return; line.push({ rid: r.id, mid: m.id, at: 0, n: 0 }); keepLine(); }
+const find = q => { const r = recs.get(q.rid), m = r && r.media.find(m => m.id === q.mid); return m && !m.ps ? [r, m] : null; };
+const idle = async () => { while (busy) await new Promise(f => setTimeout(f, 400)); };
+async function turn(now) { // now は、録りおえたばかり、電波がもどった、など
+  if (now) line.forEach(q => { q.at = 0; });
+  if (turning || rec || busy || !navigator.onLine) return;
+  const n = line.length; line = line.filter(find); if (line.length !== n) keepLine();
+  const q = line.find(q => q.at <= Date.now()); if (!q) return;
+  turning = q.mid; let gone = true;
+  try {
+    if (!await get('kv', 'gemini') && !await fromKaku('gemini')) {
+      gone = false; if (now !== 'rec' || asked || $('dlg').open || busy) return;
+      asked = true; if (!await gemKey()) return;
+    }
+    gone = true; let [r, m] = find(q); mark(m);
+    const b = await ready(r, m), len = await secs(new Blob([b.buf], { type: b.type })) || 3600;
+    const x = m.kind === 'uta' ? await hearSong(b.buf.slice(0), b.type, len) : await hear(b.buf.slice(0), b.type);
+    if (!x) { gone = false; return; }
+    const ps = await timeUp(r, m, x, plain(x)); await idle(); // 公開のとちゅうでは書きかえない
+    const f = find(q); if (f) { [r, m] = f; m.ps = ps; touch(r); }
+  } catch (e) {
+    if (e.again || e instanceof TypeError || !navigator.onLine) { gone = false; q.at = Date.now() + GAP[Math.min(q.n++, 3)] * 1000; if (e.again && !await get('kv', 'gemini')) { asked = false; note(e.message); } }
+    else if (!e.halted) note('自動で文字にできませんでした。' + e.message);
+  } finally {
+    turning = null; state(''); if (gone) { line = line.filter(x => x !== q); keepLine(); }
+    const r = recs.get(q.rid), m = r && r.media.find(m => m.id === q.mid); if (m) mark(m, true);
+    if (gone) setTimeout(turn, 300);
+  }
+}
+/* 添付の一つだけを描きなおす。書いているとちゅうの欄にはさわらない */
+function mark(m, all) {
+  const w = cur && document.querySelector(`.att[data-id="${m.id}"]`); if (!w) return;
+  w.querySelector('.wait').textContent = waiting(m); w.querySelector('.att-b button').textContent = m.ps ? '文字を直す' : '文字にする';
+  if (!all || !m.ps) return; if (Koe.busy()) setTimeout(() => mark(m, true), 1000); else { sound(cur, m, w.querySelector('.pl')); }
+}
+const waiting = m => m.ps || !line.some(q => q.mid === m.id) ? '' : turning === m.id ? '文字にしています。このまま書いていて大丈夫です' : '文字はまだです。あとで自動で入ります';
 /* 文に、はじまる秒をつける */
 async function timeUp(r, m, old, text) {
   if (m.kind === 'uta') return timed(text, 3600) || carry(old, lines(text));
@@ -325,11 +366,12 @@ async function done(x) {
   try { await Promise.all(x.jobs); if (x.chunks.length) await voice(x.r, x.kind, x.id, new Blob(x.chunks, { type: x.mr.mimeType })); await clean(x.id); }
   catch { say('声をしまえませんでした。端末の空きを見てください。'); }
   if (cur === x.r) openRec(x.r.id);
+  turn('rec');
 }
 async function voice(r, kind, id, blob) {
   if (r.media.some(m => m.id === id)) return;
   const type = blob.type.split(';')[0] || 'audio/mp4'; await put('blob', id + ':orig', { buf: await blob.arrayBuffer(), type });
-  r.media.push({ id, kind, name: '録音', type, title: '', share: true, thumb: '', w: null, h: null, ps: null, orig: '', pub: '' }); touch(r); await writing;
+  r.media.push({ id, kind, name: '録音', type, title: '', share: true, thumb: '', w: null, h: null, ps: null, orig: '', pub: '' }); touch(r); wish(r, r.media.at(-1)); await writing;
 }
 async function clean(id) { await store('blob', 'readwrite', o => o.delete(IDBKeyRange.bound(`part:${id}:`, `part:${id}:~`))); await del('kv', 'recording'); }
 /* 前に録っている途中で落ちた声を、ひろいなおす */
@@ -392,6 +434,7 @@ $('b-pub').onclick = async () => {
     for (const m of r.media) { const kids = []; if (IMG(m)) { if (!m.thumb) continue; const i = el('img'); i.src = m.thumb; i.alt = ''; kids.push(i); } kids.push(el('span', '', NAME[m.kind] + (m.title ? `「${m.title}」` : '') + (m.ps ? '（文字つき）' : ''))); body.push(box(m.share, v => sh.set(m, v), ...kids)); }
     if (r.media.some(IMG)) body.push(el('small', '', '顔、表札、ナンバー、名前が写っていないか見てください。'));
     body.push(el('small', '', '印のあるものだけがサイトに出ます。一度出すと、あとで消してもGitHubの履歴には残ります。'));
+    if (r.media.some(m => line.some(q => q.mid === m.id))) body.push(el('small', '', '声の文字がまだ入っていません。いま出すと声だけが出ます。文字は、入ったあとの「更新」で出ます。'));
     if (r.live) body.push(btn('サイトからひっこめる', () => pick('hide')));
     const v = await ask(r.live ? 'サイトの記録を更新しますか。' : 'サイトに公開しますか。', { yes: r.live ? '更新する' : '公開する', body });
     if (!v) return;
@@ -426,24 +469,25 @@ addEventListener('drop', async e => { if (!e.dataTransfer.files.length) return; 
 $('b-menu').onclick = async () => {
   const f = folder || await get('kv', 'folder'), link = (t, h) => { const a = el('a', '', t); a.href = h; a.target = '_blank'; a.rel = 'noopener'; return a; };
   const v = await ask('', { yes: '', no: '閉じる', body: [link('サイトを見る', '../'), ...(f ? [link('ドライブの原本をひらく（まとめて書き出し）', f)] : []), btn('よく使う言葉', () => pick('words')), btn('Geminiの鍵を入れなおす', () => pick('key')), btn('中継役の設定', () => pick('set'))] });
-  if (v === 'words') await editWords(); else if (v === 'key') { await put('kv', 'gemini', ''); await gemKey(); } else if (v === 'set' && await settings()) { await pull(); later(300); }
+  if (v === 'words') await editWords(); else if (v === 'key') { await put('kv', 'gemini', ''); await gemKey(); turn(true); } else if (v === 'set' && await settings()) { await pull(); later(300); }
 };
-addEventListener('online', () => later(500));
-document.addEventListener('visibilitychange', () => { if (document.hidden) { stop(); } else { later(500); if (!busy) pull(); newer(); } });
-setInterval(() => { if (!document.hidden && navigator.onLine) sync(); }, 60000);
+addEventListener('online', () => { later(500); turn(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { stop(); } else { later(500); if (!busy) pull(); newer(); turn(true); } });
+setInterval(() => { if (!document.hidden && navigator.onLine) { sync(); turn(); } }, 60000);
 
 /* 開きっぱなしのとき、このページが新しくなっていたら読み直す */
 let mine = null;
 async function newer() {
   const t = await fetch('kiroku.js', { cache: 'no-cache' }).then(r => r.ok ? r.text() : null).catch(() => null); if (!t) return;
-  if (!mine) { mine = t; return; } if (t === mine || rec || busy || cur || document.hidden || $('dlg').open) return; await writing; location.reload();
+  if (!mine) { mine = t; return; } if (t === mine || rec || busy || turning || cur || document.hidden || $('dlg').open) return; await writing; location.reload();
 }
 (async () => {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   tag = await get('kv', 'tag') ?? tag;
   for (const r of await store('rec', 'readonly', o => o.getAll())) recs.set(r.id, r);
-  await rescue(); showList(); document.body.dataset.ready = '1'; newer();
+  line = (await get('kv', 'moji') || []).map(q => ({ ...q, at: 0, n: 0 }));
+  await rescue(); showList(); document.body.dataset.ready = '1'; newer(); turn(true);
   if (!await get('kv', 'settings')) { state('まだドライブにつないでいません'); return; }
   await pull(); sync();
 })().catch(() => say('このブラウザでは記録を残せません。Safariのふつうの画面で開いてください。'));
